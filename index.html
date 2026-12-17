@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Strength of Arm</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      justify-content: center;
+    }
+    .app {
+      width: 100%;
+      max-width: 420px;
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; text-align: center; }
+    .subtitle { margin: 0 0 16px; font-size: 0.9rem; color: #94a3b8; text-align: center; }
+    input[type="text"] {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 1rem;
+      margin-bottom: 12px;
+    }
+    button {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      margin-bottom: 10px;
+    }
+    #toggleBtn { background: #22c55e; color: #052e16; }
+    #toggleBtn.running { background: #ef4444; color: #fff; }
+    #resetBtn { background: #334155; color: #e2e8f0; font-weight: 600; padding: 10px; }
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 14px 0;
+    }
+    .card {
+      background: #0f172a;
+      border-radius: 12px;
+      padding: 14px;
+      text-align: center;
+    }
+    .label { font-size: 0.8rem; color: #94a3b8; margin-bottom: 4px; }
+    .value { font-size: 1.6rem; font-weight: 800; color: #38bdf8; }
+    .status {
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      text-align: center;
+      min-height: 20px;
+      margin-bottom: 12px;
+    }
+    h2 { font-size: 1.1rem; margin: 16px 0 8px; border-bottom: 1px solid #334155; padding-bottom: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #334155; }
+    th:last-child, td:last-child { text-align: right; }
+    .winner { color: #facc15; font-weight: 700; }
+    .empty { text-align: center; color: #64748b; padding: 12px 0; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>Strength of Arm</h1>
+    <p class="subtitle">Shake your phone to record peak acceleration (m/s²)</p>
+
+    <input type="text" id="username" placeholder="Enter user name (e.g., Alex)" />
+    <button id="toggleBtn">Start</button>
+    <div class="status" id="status">Ready.</div>
+
+    <div class="stats">
+      <div class="card">
+        <div class="label">Live Magnitude</div>
+        <div class="value" id="liveVal">0.00</div>
+      </div>
+      <div class="card">
+        <div class="label">Peak Score</div>
+        <div class="value" id="peakVal">0.00</div>
+      </div>
+    </div>
+
+    <h2>Leaderboard</h2>
+    <table id="leaderboardTable">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>User</th>
+          <th>Max (m/s²)</th>
+        </tr>
+      </thead>
+      <tbody id="leaderboardBody">
+        <tr><td colspan="3" class="empty">No records yet.</td></tr>
+      </tbody>
+    </table>
+    <button id="resetBtn" style="margin-top:12px;">Clear Leaderboard</button>
+  </div>
+
+  <script>
+    const usernameInput = document.getElementById("username");
+    const toggleBtn = document.getElementById("toggleBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const statusEl = document.getElementById("status");
+    const liveValEl = document.getElementById("liveVal");
+    const peakValEl = document.getElementById("peakVal");
+    const leaderboardBody = document.getElementById("leaderboardBody");
+
+    let isRunning = false;
+    let currentPeak = 0;
+    let currentUser = "";
+    let records = [];
+
+    function handleMotion(event) {
+      const a = event.acceleration && event.acceleration.x !== null
+        ? event.acceleration
+        : event.accelerationIncludingGravity;
+      if (!a) return;
+
+      const x = a.x || 0;
+      const y = a.y || 0;
+      const z = a.z || 0;
+      const magnitude = Math.sqrt(x * x + y * y + z * z);
+
+      liveValEl.textContent = magnitude.toFixed(2);
+      if (magnitude > currentPeak) {
+        currentPeak = magnitude;
+        peakValEl.textContent = currentPeak.toFixed(2);
+      }
+    }
+
+    function renderLeaderboard() {
+      if (records.length === 0) {
+        leaderboardBody.innerHTML = '<tr><td colspan="3" class="empty">No records yet.</td></tr>';
+        return;
+      }
+      const sorted = [...records].sort((a, b) => b.score - a.score);
+      leaderboardBody.innerHTML = sorted.map((r, i) => `
+        <tr class="${i === 0 ? "winner" : ""}">
+          <td>${i + 1}</td>
+          <td>${r.name}</td>
+          <td>${r.score.toFixed(2)}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function startMeasurement() {
+      const name = usernameInput.value.trim() || `User ${records.length + 1}`;
+      currentUser = name;
+      currentPeak = 0;
+      liveValEl.textContent = "0.00";
+      peakValEl.textContent = "0.00";
+
+      // iOS 13+ requires explicit permission
+      if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+        try {
+          const response = await DeviceMotionEvent.requestPermission();
+          if (response !== "granted") {
+            statusEl.textContent = "Motion sensor permission denied.";
+            return;
+          }
+        } catch (err) {
+          statusEl.textContent = "Permission error. Ensure you are on HTTPS.";
+          return;
+        }
+      } else if (typeof DeviceMotionEvent === "undefined") {
+        statusEl.textContent = "DeviceMotionEvent not supported on this device.";
+        return;
+      }
+
+      window.addEventListener("devicemotion", handleMotion);
+      isRunning = true;
+      toggleBtn.textContent = "Stop & Save";
+      toggleBtn.classList.add("running");
+      usernameInput.disabled = true;
+      statusEl.textContent = `Recording for ${currentUser}... shake now!`;
+    }
+
+    function stopMeasurement() {
+      window.removeEventListener("devicemotion", handleMotion);
+      isRunning = false;
+      toggleBtn.textContent = "Start";
+      toggleBtn.classList.remove("running");
+      usernameInput.disabled = false;
+
+      records.push({ name: currentUser, score: currentPeak });
+      renderLeaderboard();
+      statusEl.textContent = `Saved ${currentUser}: ${currentPeak.toFixed(2)} m/s²`;
+      usernameInput.value = "";
+    }
+
+    toggleBtn.addEventListener("click", () => {
+      if (isRunning) stopMeasurement();
+      else startMeasurement();
+    });
+
+    resetBtn.addEventListener("click", () => {
+      if (isRunning) return;
+      records = [];
+      renderLeaderboard();
+      liveValEl.textContent = "0.00";
+      peakValEl.textContent = "0.00";
+      statusEl.textContent = "Leaderboard cleared.";
+    });
+  </script>
+</body>
+</html>
